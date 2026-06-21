@@ -5,7 +5,11 @@ const requiredFiles = [
   "assets/app.js",
   "assets/demo-data.js",
   "assets/portal-service.js",
-  "assets/styles.css"
+  "assets/styles.css",
+  "public/reports/report-manifest.json",
+  "public/reports/brsm-receiving-report-2026.pdf",
+  "public/reports/brsm-preliminary-sizer-report-2026.pdf",
+  "public/reports/brsm-preliminary-packout-report-2026.pdf"
 ];
 
 for (const file of requiredFiles) {
@@ -16,6 +20,9 @@ const html = readFileSync("index.html", "utf8");
 const app = readFileSync("assets/app.js", "utf8");
 const data = readFileSync("assets/demo-data.js", "utf8");
 const service = readFileSync("assets/portal-service.js", "utf8");
+const css = readFileSync("assets/styles.css", "utf8");
+const manifest = readFileSync("public/reports/report-manifest.json", "utf8");
+const runtime = `${html}\n${app}`;
 
 for (const route of [
   "grower-dashboard",
@@ -24,53 +31,94 @@ for (const route of [
   "admin-dashboard",
   "admin-upload",
   "admin-growers",
-  "admin-feature-flags",
   "admin-audit",
-  "system-handover"
 ]) {
   if (!app.includes(route) && !html.includes(route)) throw new Error(`Missing route marker: ${route}`);
 }
 
-for (const feature of [
-  "documents",
-  "bin_receipts",
-  "defect_loads",
-  "preliminary_packout",
-  "final_packout",
-  "pack_days_dashboard",
-  "ytd_reports",
-  "sms_alerts",
-  "mcp_ingestion"
+for (const marker of [
+  "Enter as BRSM / Packhouse",
+  "Enter as Grower",
+  "Grower sign in",
+  "loginForm",
+  "Receiving Reports",
+  "Preliminary Sizer Reports",
+  "Preliminary Packout Reports",
+  "Submit for Review",
+  "Publish",
+  "Reports requiring publication",
+  "public/reports/",
+  "Open PDF",
+  "Download PDF",
+  "publishReport",
+  "toggle-sidebar",
+  "sidebar-collapsed"
 ]) {
-  if (!data.includes(feature) || !service.includes(feature)) throw new Error(`Missing feature flag: ${feature}`);
+  if (!runtime.includes(marker) && !service.includes(marker) && !css.includes(marker)) {
+    throw new Error(`Missing V1.0.3 marker: ${marker}`);
+  }
 }
 
-for (const marker of [
-  "Demo only",
-  "assets/portal-service.js",
-  "entry-page",
-  "Enter as Grower",
-  "Enter as Packhouse Admin",
-  "exit-demo",
-  "canAccessRoute",
-  "Save draft",
-  "Submit for review",
-  "publishReport",
-  "requestAlert",
-  "recordDownload"
+for (const reportType of [
+  "Receiving Report",
+  "Preliminary Sizer Report",
+  "Preliminary Packout Report"
 ]) {
-  if (!html.includes(marker) && !app.includes(marker) && !service.includes(marker)) {
-    throw new Error(`Missing V1 marker: ${marker}`);
+  if (!data.includes(reportType) || !manifest.includes(reportType)) {
+    throw new Error(`Missing report type: ${reportType}`);
   }
+}
+
+for (const forbidden of [
+  "admin-feature-flags",
+  "Feature visibility",
+  "Module flags",
+  "Daily digest",
+  "Report period",
+  "Pack date",
+  "Report title",
+  "Save draft",
+  "Final Packout",
+  "YTD Summary",
+  "87.4% marketable",
+  "alert request",
+  "Demo Only",
+  "Grower mock login",
+  "Mock grower login accepted",
+  "Demo data only",
+  "No simulated notifications",
+  "Download simulated",
+  "mock report",
+  "placeholder"
+]) {
+  if (runtime.includes(forbidden)) throw new Error(`Forbidden V1.0.3 runtime wording found: ${forbidden}`);
+}
+
+if (!css.includes(".preview-banner") || !css.includes("position: sticky")) {
+  throw new Error("Preview banner is not sticky");
 }
 
 for (const forbidden of [
   "roleSelect",
   "growerSelect",
   "Open as grower",
-  "view-as-grower"
+  "view-as-grower",
+  "system-handover"
 ]) {
-  if (app.includes(forbidden)) throw new Error(`Forbidden V1.0.1 runtime shortcut found: ${forbidden}`);
+  if (app.includes(forbidden)) throw new Error(`Forbidden runtime shortcut found: ${forbidden}`);
+}
+
+for (const forbidden of [
+  /\bPack Days\b/i,
+  /\bPack Day\b/i,
+  /Defect Loads?/i,
+  /Big Red/i,
+  /Smiling Monkey/i,
+  /\bV0\b/
+]) {
+  if (forbidden.test(`${html}\n${app}\n${data}`)) {
+    throw new Error(`Forbidden wording found: ${forbidden}`);
+  }
 }
 
 console.log("Smoke tests passed");

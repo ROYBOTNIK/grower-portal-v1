@@ -25,6 +25,7 @@ function walk(dir) {
 
 for (const file of walk(".")) {
   if (file.replaceAll("\\", "/").endsWith("tests/lint-content.js")) continue;
+  if (/\.(jpe?g|pdf|png)$/i.test(file)) continue;
   const text = readFileSync(file, "utf8");
   for (const token of banned) {
     if (text.includes(token)) {

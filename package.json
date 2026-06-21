@@ -1,8 +1,8 @@
 {
   "name": "grower-portal-v1",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "private": true,
-  "description": "Grower Portal V1 static demo for GitHub Pages preview",
+  "description": "Grower Portal V1 static guided preview for GitHub Pages",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-server.js",
@@ -12,7 +12,7 @@
   "keywords": [
     "grower-portal",
     "github-pages",
-    "v1-demo"
+    "v1-preview"
   ],
   "license": "UNLICENSED"
 }

@@ -1,4 +1,4 @@
-# Deployment - V1 Demo
+# Deployment - V1.0.3 Guided Preview
 
 ## Local
 
@@ -23,4 +23,8 @@ The included GitHub Actions workflow:
 5. uploads `dist/`
 6. deploys to GitHub Pages
 
-Publishing still needs a target GitHub remote URL.
+Current target repo:
+
+```text
+https://github.com/ROYBOTNIK/grower-portal-v1
+```

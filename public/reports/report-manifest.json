@@ -1,0 +1,20 @@
+[
+  {
+    "id": "receiving-2026",
+    "type": "Receiving Report",
+    "label": "BRSM Receiving Report 2026",
+    "fileName": "brsm-receiving-report-2026.pdf"
+  },
+  {
+    "id": "sizer-2026",
+    "type": "Preliminary Sizer Report",
+    "label": "BRSM Preliminary Sizer Report 2026",
+    "fileName": "brsm-preliminary-sizer-report-2026.pdf"
+  },
+  {
+    "id": "packout-2026",
+    "type": "Preliminary Packout Report",
+    "label": "BRSM Preliminary Packout Report 2026",
+    "fileName": "brsm-preliminary-packout-report-2026.pdf"
+  }
+]

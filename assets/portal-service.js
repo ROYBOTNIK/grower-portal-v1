@@ -1,23 +1,19 @@
 (function (root) {
-  const STORAGE_KEY = "gp_v1_demo_state";
+  const STORAGE_KEY = "gp_v1_0_3_state";
   const FEATURE_KEYS = [
     "documents",
     "bin_receipts",
     "defect_loads",
+    "preliminary_sizer",
     "preliminary_packout",
-    "final_packout",
-    "pack_days_dashboard",
-    "ytd_reports",
     "sms_alerts",
     "mcp_ingestion"
   ];
   const STATUS = ["Draft", "Review", "Published"];
   const TYPE_FEATURE = {
-    "Bin Receipt": "bin_receipts",
-    "Defect Load": "defect_loads",
-    "Preliminary Packout": "preliminary_packout",
-    "Final Packout": "final_packout",
-    "YTD Summary": "ytd_reports"
+    "Receiving Report": "defect_loads",
+    "Preliminary Sizer Report": "preliminary_sizer",
+    "Preliminary Packout Report": "preliminary_packout"
   };
 
   function createMemoryStorage(initial = {}) {
@@ -62,7 +58,7 @@
   function createPortalService(data, options = {}) {
     const storage = options.storage || root.localStorage || createMemoryStorage();
     const now = options.now || (() => new Date());
-    const idFactory = options.idFactory || (() => `demo-report-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+    const idFactory = options.idFactory || (() => `report-${Date.now()}-${Math.random().toString(16).slice(2)}`);
     let state = readState();
 
     function readState() {
@@ -91,8 +87,21 @@
       return data.growers.find((grower) => grower.id === state.growerId) || growersForOrg()[0] || data.growers[0];
     }
 
+    function reportTime(report) {
+      return report.publishedAt || report.updatedAt || report.createdAt || "";
+    }
+
+    function sortReports(a, b) {
+      return reportTime(b).localeCompare(reportTime(a));
+    }
+
     function allReports() {
-      return [...data.reports, ...state.reports].filter((report) => report.organisationId === organisation().id);
+      const overrides = new Map(state.reports.map((report) => [report.id, report]));
+      const seeded = data.reports.map((report) => overrides.get(report.id) || report);
+      const added = state.reports.filter((report) => !data.reports.some((seed) => seed.id === report.id));
+      return [...added, ...seeded]
+        .filter((report) => report.organisationId === organisation().id)
+        .sort(sortReports);
     }
 
     function getReport(id) {
@@ -122,7 +131,7 @@
       );
     }
 
-    function addAudit(action, actor = state.role === "admin" ? "Demo admin" : activeGrower().displayName) {
+    function addAudit(action, actor = state.role === "admin" ? "BRSM operations" : activeGrower().displayName) {
       const item = {
         id: `audit-${Date.now()}-${state.auditLog.length}`,
         at: stamp(now()),
@@ -133,7 +142,7 @@
       return item;
     }
 
-    function addNotification(report, channel, status = "simulated") {
+    function addNotification(report, channel, status = "queued") {
       const grower = data.growers.find((item) => item.id === report.growerId) || activeGrower();
       const item = {
         id: `notice-${Date.now()}-${state.notifications.length}`,
@@ -148,28 +157,35 @@
       return item;
     }
 
+    function reportFile(input) {
+      return (data.reportFiles || []).find((file) => file.id === input.reportFileId) || (data.reportFiles || [])[0] || {};
+    }
+
     function reportFromInput(input, status) {
       const grower = data.growers.find((item) => item.id === input.growerId) || growersForOrg()[0];
       const safeStatus = STATUS.includes(status) ? status : "Draft";
       const createdAt = stamp(now());
+      const file = reportFile(input);
+      const type = clean(input.type, file.type || "Receiving Report");
+      const season = clean(input.season, "2026");
       return {
         id: idFactory(),
         organisationId: organisation().id,
         growerId: grower.id,
-        title: clean(input.title, "Untitled demo report"),
-        type: clean(input.type, "Final Packout"),
-        season: clean(input.season, "2026 Demo Season"),
-        packDate: clean(input.packDate, "2026-06-19"),
-        reportPeriod: clean(input.reportPeriod, "Current demo period"),
+        title: `${type} - ${season}`,
+        type,
+        season,
         createdAt,
         updatedAt: createdAt,
         publishedAt: safeStatus === "Published" ? createdAt : "",
         version: 1,
         status: safeStatus,
         unread: safeStatus === "Published",
-        summary: clean(input.summary, "Browser-only mock report. No real grower data is included."),
-        placeholderFile: clean(input.placeholderFile, "mock-report-placeholder.pdf"),
-        notificationMode: clean(input.notificationMode, "Email immediately")
+        comment: clean(input.comment, ""),
+        summary: clean(input.comment, "Report prepared for grower review."),
+        fileName: clean(file.fileName || input.fileName, ""),
+        fileLabel: clean(file.label || input.fileLabel, type),
+        notificationMode: clean(input.notificationMode, "Email now")
       };
     }
 
@@ -177,7 +193,7 @@
       const report = reportFromInput(input, status);
       state.reports = [report, ...state.reports];
       state.activeReportId = report.id;
-      addAudit(`${report.status} report created for ${activeGrowerName(report.growerId)}`);
+      addAudit(`${report.type} ${report.status.toLowerCase()} for ${activeGrowerName(report.growerId)}`);
       if (report.status === "Published") simulateNotification(report);
       persist();
       return report;
@@ -185,9 +201,11 @@
 
     function updateReport(id, updates) {
       const index = state.reports.findIndex((report) => report.id === id);
-      if (index === -1) return null;
-      const report = { ...state.reports[index], ...updates, updatedAt: stamp(now()) };
-      state.reports.splice(index, 1, report);
+      const current = index === -1 ? data.reports.find((report) => report.id === id) : state.reports[index];
+      if (!current) return null;
+      const report = { ...current, ...updates, updatedAt: stamp(now()) };
+      if (index === -1) state.reports = [report, ...state.reports];
+      else state.reports.splice(index, 1, report);
       state.activeReportId = report.id;
       return report;
     }
@@ -218,15 +236,15 @@
       if (report.notificationMode === "No notification") return [];
       const notices = [addNotification(report, "email")];
       if (report.notificationMode.includes("SMS")) {
-        notices.push(addNotification(report, "sms", featureEnabled("sms_alerts") ? "simulated" : "blocked - sms flag off"));
+        notices.push(addNotification(report, "sms", featureEnabled("sms_alerts") ? "queued" : "email queued"));
       }
-      addAudit("Simulated notification queued without sensitive report details", "System");
+      addAudit("Notification queued without report details", "System");
       return notices;
     }
 
     function activeGrowerName(growerId) {
       const grower = data.growers.find((item) => item.id === growerId);
-      return grower ? grower.displayName : "demo grower";
+      return grower ? grower.displayName : "grower";
     }
 
     function requiredRole(route) {
@@ -245,15 +263,14 @@
 
     function getNavigation() {
       const admin = [
-        ["admin-dashboard", "Admin dashboard"],
-        ["admin-upload", "Upload workflow"],
+        ["admin-dashboard", "BRSM dashboard"],
+        ["admin-upload", "Report workflow"],
         ["admin-growers", "Growers"],
-        ["admin-feature-flags", "Feature flags"],
-        ["admin-audit", "Audit log"]
+        ["admin-audit", "Activity"]
       ];
       const grower = [
         ["grower-dashboard", "Grower dashboard"],
-        ["grower-documents", "Document library"]
+        ["grower-documents", "Reports"]
       ];
       if (state.role === "admin") return admin;
       if (state.role === "grower") return grower;
@@ -311,7 +328,7 @@
       },
       listReports: allReports,
       listGrowerReports(growerId = activeGrower().id) {
-        return allReports().filter((report) => reportVisibleToGrower(report, growerId));
+        return allReports().filter((report) => reportVisibleToGrower(report, growerId)).sort(sortReports);
       },
       getReport,
       createReport,
@@ -327,7 +344,7 @@
       recordDownload(id) {
         const report = getReport(id);
         if (!report || !reportVisibleToGrower(report, activeGrower().id)) return null;
-        addAudit(`Simulated authenticated download for ${report.title}`, activeGrowerName(report.growerId));
+        addAudit(`Downloaded ${report.title}`, activeGrowerName(report.growerId));
         persist();
         return report;
       },
@@ -342,7 +359,7 @@
             id: `notice-${Date.now()}-preference`,
             at: stamp(now()),
             channel: featureEnabled("sms_alerts") ? "email + sms" : "email",
-            status: "simulated",
+            status: "queued",
             growerId: grower.id,
             reportId: report.id,
             body: "Alert preference update requested. No report details are sent."
