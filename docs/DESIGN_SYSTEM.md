@@ -17,8 +17,9 @@ Avoid customer-facing runtime wording such as `demo`, `mock`, `simulated`, `not 
 - BRSM peach: `#F2B885`
 - BRSM rose: `#D9C1C1`
 - BRSM black: `#0D0D0D`
-- Keep neutral app backgrounds light enough for long phone sessions.
-- Use saturated red sparingly for brand accents, primary actions, and new-report highlights.
+- App accent green: `#064C32`
+- Keep app backgrounds and cards mostly white for long phone sessions.
+- Use saturated red sparingly for primary actions and new-report highlights.
 
 ## Components
 

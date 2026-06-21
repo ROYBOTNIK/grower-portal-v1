@@ -196,12 +196,17 @@
               <div><strong>BRSM Grower Portal</strong><span>Guided presentation</span></div>
             </div>
             <span class="notice-chip">Start with BRSM / Packhouse</span>
-            <h1>Publish a report, then view it as the grower.</h1>
-            <p>BRSM staff select approved report files, review what is ready for publication, and release the report to the grower portal.</p>
             ${flash ? `<div class="result-box">${h(flash)}</div>` : ""}
           </div>
-          <div class="entry-photo" aria-hidden="true"><img src="${h(rootUrl("assets/Cherries-Stock-Images.jpg"))}" alt="" /></div>
+          <div class="entry-photo">
+            <img src="${h(rootUrl("assets/Cherries-Stock-Images.jpg"))}" alt="" />
+            <div class="entry-photo-copy">
+              <h1>Publish a report, then view it as the grower.</h1>
+              <p>BRSM staff select approved report files, review what is ready for publication, and release the report to the grower portal.</p>
+            </div>
+          </div>
           <div class="entry-actions">
+            <p class="entry-choice">Choose how to continue</p>
             <button class="entry-card admin-entry" data-action="enter-admin">
               <span>Enter as BRSM / Packhouse</span>
               <strong>Review and publish reports</strong>
@@ -674,6 +679,7 @@
     };
     app.innerHTML = (views[current] || renderEntry)();
     bind();
+    window.scrollTo(0, 0);
   }
 
   window.addEventListener("hashchange", render);
