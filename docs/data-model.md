@@ -1,15 +1,15 @@
-# Data Model - V1 Demo
+# Data Model - V1.0.3 Guided Preview
 
-The V1 demo uses mock JavaScript objects plus `localStorage` for browser persistence.
+The V1.0.3 static preview uses JavaScript objects plus `localStorage` for browser persistence.
 
 Current model:
 
 - organisations
 - growers
 - metrics
+- report file manifest entries under `public/reports/`
 - reports with `Draft`, `Review`, and `Published` status
-- feature flags
 - audit events
-- simulated notifications
+- availability notices
 
-Grower visibility is filtered by organisation, assigned grower, published status, and enabled feature flags. This is a demo model only; production must enforce the same rules in the backend.
+Grower visibility is filtered by organisation, assigned grower, published status, and report category availability. Production must enforce the same rules in the backend.

@@ -16,14 +16,21 @@ const service = context.window.createPortalService(context.window.DEMO_DATA, {
   idFactory: () => "test-report"
 });
 
+assert.equal(context.window.DEMO_DATA.organisations.length, 1);
+assert.equal(context.window.DEMO_DATA.organisations[0].id, "brsm");
+assert(context.window.DEMO_DATA.growers.every((grower) => grower.organisationId === "brsm"));
+assert.deepEqual(Array.from(service.reportTypes), [
+  "Receiving Report",
+  "Preliminary Sizer Report",
+  "Preliminary Packout Report"
+]);
+
 assert.deepEqual(Array.from(service.featureKeys), [
   "documents",
   "bin_receipts",
   "defect_loads",
+  "preliminary_sizer",
   "preliminary_packout",
-  "final_packout",
-  "pack_days_dashboard",
-  "ytd_reports",
   "sms_alerts",
   "mcp_ingestion"
 ]);
@@ -36,42 +43,44 @@ assert.equal(service.canAccessRoute("admin-upload"), false);
 service.setRole("admin");
 assert(service.getNavigation().some(([route]) => route === "admin-upload"));
 assert(!service.getNavigation().some(([route]) => route === "grower-documents"));
-assert(!service.getNavigation().some(([route]) => route === "login" || route === "system-handover"));
+assert(!service.getNavigation().some(([route]) => route === "admin-feature-flags"));
 assert.equal(service.canAccessRoute("admin-upload"), true);
 assert.equal(service.canAccessRoute("grower-dashboard"), false);
 
+let growerReports = service.listGrowerReports("grower-north-ridge");
+assert(growerReports.some((report) => report.type === "Receiving Report" && report.unread === false));
+assert(growerReports.some((report) => report.type === "Preliminary Sizer Report" && report.unread === true));
+assert(!growerReports.some((report) => report.type === "Preliminary Packout Report"));
+
+const queued = service.getReport("report-packout-review");
+assert.equal(queued.status, "Review");
+assert.equal(queued.fileName, "brsm-preliminary-packout-report-2026.pdf");
+
+const publishedQueued = service.publishReport(queued.id);
+assert.equal(publishedQueued.status, "Published");
+growerReports = service.listGrowerReports("grower-north-ridge");
+assert(growerReports.some((report) => report.id === queued.id && report.type === "Preliminary Packout Report"));
+assert(service.getSnapshot().notifications.some((notice) => notice.channel === "sms" && notice.status === "queued"));
+
 const reportInput = {
-  growerId: "grower-coastal-block",
-  title: "Final Packout Report - Test Upload",
-  type: "Final Packout",
-  season: "2026 Demo Season",
-  reportPeriod: "Pack Day 10",
-  packDate: "2026-06-19",
-  placeholderFile: "mock-test.pdf",
-  notificationMode: "Email and SMS",
-  summary: "Synthetic test report."
+  growerId: "grower-north-ridge",
+  type: "Receiving Report",
+  season: "2026",
+  reportFileId: "receiving-2026",
+  notificationMode: "Email now",
+  comment: "Ready for publication after review."
 };
 
-const draft = service.createReport(reportInput, "Draft");
-assert.equal(draft.status, "Draft");
-assert.equal(service.listGrowerReports("grower-coastal-block").some((report) => report.id === draft.id), false);
-
-const review = service.sendToReview(draft.id);
+const review = service.createReport(reportInput, "Review");
 assert.equal(review.status, "Review");
-assert.equal(service.listGrowerReports("grower-coastal-block").some((report) => report.id === draft.id), false);
+assert.equal(review.title, "Receiving Report - 2026");
+assert.equal(review.fileName, "brsm-receiving-report-2026.pdf");
+assert.equal(service.listGrowerReports("grower-north-ridge").some((report) => report.id === review.id), false);
 
-const published = service.publishReport(draft.id);
+const published = service.publishReport(review.id);
 assert.equal(published.status, "Published");
-assert.equal(service.listGrowerReports("grower-coastal-block").some((report) => report.id === draft.id), true);
-assert(service.getSnapshot().notifications.some((notice) => notice.channel === "sms" && notice.status.includes("blocked")));
+assert.equal(service.listGrowerReports("grower-north-ridge").some((report) => report.id === review.id), true);
 assert.equal(service.canAccessRoute("grower-documents"), false);
-
-service.setFeature("documents", false);
-assert.equal(service.listGrowerReports("grower-coastal-block").some((report) => report.id === draft.id), false);
-service.setFeature("documents", true);
-service.setFeature("final_packout", false);
-assert.equal(service.listGrowerReports("grower-coastal-block").some((report) => report.id === draft.id), false);
-service.setFeature("final_packout", true);
 
 service.clearSession();
 assert.equal(service.getSnapshot().role, "");
@@ -81,13 +90,8 @@ assert.equal(service.canAccessRoute("report-detail"), false);
 service.setRole("grower");
 assert(service.getNavigation().some(([route]) => route === "grower-documents"));
 assert(!service.getNavigation().some(([route]) => route === "admin-upload"));
-assert(!service.getNavigation().some(([route]) => route === "login" || route === "system-handover"));
 assert.equal(service.canAccessRoute("grower-dashboard"), true);
 assert.equal(service.canAccessRoute("admin-upload"), false);
-
-service.setGrower("grower-north-ridge");
-assert.equal(service.recordView(draft.id), null);
-service.setGrower("grower-coastal-block");
-assert.equal(service.recordDownload(draft.id).id, draft.id);
+assert.equal(service.recordDownload(published.id).id, published.id);
 
 console.log("Portal flow tests passed");

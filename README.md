@@ -1,6 +1,6 @@
-# Grower Portal V1
+# BRSM Grower Portal V1
 
-Static V1 MVP portal for Grower Portal. This is a demo only: all data is synthetic, all state is browser-local, and no email, SMS, file download, authentication, or backend call is real.
+Static V1.0.3 guided BRSM report publication flow for Grower Portal. Runtime copy is presentation-oriented; this repo remains a static preview with browser-local state and no backend calls.
 
 ## Run locally
 
@@ -12,14 +12,15 @@ npm run dev
 
 Open the URL printed by the dev server, usually `http://localhost:5173`.
 
-## V1 workflow
+## V1.0.3 workflow
 
-- Simulated login/account switcher for packhouse admin and grower views.
-- Admin dashboard, grower onboarding list, feature flags, upload metadata capture, and report queue.
-- Draft -> review -> published report workflow.
-- Published reports appear only in the assigned grower's dashboard/library when feature flags allow.
-- Grower report detail view with simulated view/download actions.
-- Audit log and email/SMS notification simulation with safe message bodies.
+- Isolated entry with BRSM / Packhouse and Grower paths.
+- BRSM dashboard cards for Receiving, Preliminary Sizer, and Preliminary Packout reports.
+- Curated repo-served PDF selector using approved presentation files from `public/reports/`.
+- Submit for Review and Publish workflow for the three pilot report types.
+- A queued Preliminary Packout Report becomes visible in the grower portal after publish.
+- Grower report detail view opens PDFs in the portal with open/download fallback.
+- Activity log and safe availability notices.
 
 ## GitHub Pages
 
@@ -32,7 +33,7 @@ npm run build
 
 The workflow in `.github/workflows/pages.yml` uploads `dist/` and deploys it with `actions/deploy-pages`.
 
-## Mocked parts
+## Static-preview parts
 
 - Authentication and roles.
 - Organisation/grower tenancy enforcement.

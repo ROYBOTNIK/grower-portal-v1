@@ -1,19 +1,8 @@
 (function () {
   const service = window.createPortalService(window.DEMO_DATA);
   const app = document.getElementById("app");
+  const SIDEBAR_KEY = "gp_v1_sidebar_collapsed";
   let flash = "";
-
-  const featureLabels = {
-    documents: "Documents",
-    bin_receipts: "Bin receipts",
-    defect_loads: "Defect loads",
-    preliminary_packout: "Preliminary packout",
-    final_packout: "Final packout",
-    pack_days_dashboard: "Pack days dashboard",
-    ytd_reports: "YTD reports",
-    sms_alerts: "SMS alerts",
-    mcp_ingestion: "MCP ingestion"
-  };
 
   function h(value) {
     return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -25,15 +14,50 @@
     }[char]));
   }
 
+  function getLocal(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  function setLocal(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch (_error) {
+      // Storage can be unavailable in private browser modes; the UI still works.
+    }
+  }
+
+  function sidebarCollapsed() {
+    return getLocal(SIDEBAR_KEY) === "true";
+  }
+
+  function entryPath() {
+    const marker = location.pathname.match(/\/(?:admin|grower)(?:\/|$)/);
+    if (marker) return location.pathname.slice(0, marker.index + 1) || "/";
+    return location.pathname.replace(/index\.html$/i, "") || "/";
+  }
+
+  function rootUrl(path) {
+    const base = entryPath().replace(/\/?$/, "/");
+    return `${base}${path.replace(/^\/+/, "")}`;
+  }
+
+  function reportFileUrl(report) {
+    return report && report.fileName ? rootUrl(`public/reports/${report.fileName}`) : "";
+  }
+
   const pathRoutes = [
     ["admin/dashboard", "admin-dashboard"],
     ["admin/upload", "admin-upload"],
     ["admin/growers", "admin-growers"],
-    ["admin/feature-flags", "admin-feature-flags"],
     ["admin/audit", "admin-audit"],
     ["admin/report", "report-detail"],
     ["grower/dashboard", "grower-dashboard"],
     ["grower/documents", "grower-documents"],
+    ["grower/reports", "grower-documents"],
     ["grower/report", "report-detail"]
   ];
 
@@ -48,7 +72,7 @@
   }
 
   function navigate(hash) {
-    if (hash === "entry" || hash === "login") {
+    if (hash === "entry") {
       history.pushState(null, "", entryPath());
       render();
       return;
@@ -56,12 +80,6 @@
     const next = `#${hash}`;
     if (location.hash === next) render();
     else location.hash = hash;
-  }
-
-  function entryPath() {
-    const marker = location.pathname.match(/\/(?:admin|grower)(?:\/|$)/);
-    if (marker) return location.pathname.slice(0, marker.index + 1) || "/";
-    return location.pathname.replace(/index\.html$/i, "") || "/";
   }
 
   function pathRole() {
@@ -72,19 +90,17 @@
 
   function pageTitle(currentRoute) {
     const titles = {
-      entry: "Demo entry",
-      login: "Demo entry",
-      "admin-dashboard": "Admin dashboard",
-      "admin-upload": "Upload workflow",
-      "admin-growers": "Grower onboarding",
-      "admin-feature-flags": "Feature visibility",
-      "admin-audit": "Audit and notifications",
+      entry: "Guided entry",
+      login: "Grower sign in",
+      "admin-dashboard": "BRSM dashboard",
+      "admin-upload": "Report workflow",
+      "admin-growers": "Grower list",
+      "admin-audit": "Activity",
       "grower-dashboard": "Grower dashboard",
-      "grower-documents": "Document library",
-      "report-detail": "Report detail",
-      "system-handover": "V1 notes"
+      "grower-documents": "Reports",
+      "report-detail": "Report detail"
     };
-    return titles[currentRoute] || "Grower Portal V1";
+    return titles[currentRoute] || "Grower Portal";
   }
 
   function tone(status) {
@@ -104,31 +120,36 @@
     return `<article class="card metric-card"><span>${h(title)}</span><strong>${h(value)}</strong><small>${h(detail)}</small></article>`;
   }
 
+  function reportCount(reports, type, status = "") {
+    return reports.filter((report) => report.type === type && (!status || report.status === status)).length;
+  }
+
   function shell(content) {
     const snapshot = service.getSnapshot();
     const org = snapshot.organisation;
     const grower = snapshot.grower;
-    const orgOptions = window.DEMO_DATA.organisations
-      .map((item) => `<option value="${h(item.id)}" ${item.id === org.id ? "selected" : ""}>${h(item.name)}</option>`)
-      .join("");
+    const collapsed = sidebarCollapsed();
     const navLinks = service.getNavigation()
-      .map(([href, label]) => `<a href="#${h(href)}" ${route() === href ? "aria-current=\"page\"" : ""}>${h(label)}</a>`)
+      .map(([href, label]) => `<a href="#${h(href)}" title="${h(label)}" ${route() === href ? "aria-current=\"page\"" : ""}><span class="nav-icon" aria-hidden="true">${h(label.slice(0, 1))}</span><span class="nav-label">${h(label)}</span></a>`)
       .join("");
     const toolbar = snapshot.role === "admin"
-      ? `<label>Packhouse<select id="orgSelect">${orgOptions}</select></label>`
+      ? `<div class="identity-card"><span>Packhouse</span><strong>${h(org.name)}</strong><small>Report publication</small></div>`
       : `<div class="identity-card"><span>Signed in grower</span><strong>${h(grower.displayName)}</strong><small>${h(org.name)}</small></div>`;
 
     return `
-      <div class="app-shell ${h(snapshot.role)}-shell">
+      <div class="app-shell ${h(snapshot.role)}-shell ${collapsed ? "sidebar-collapsed" : ""}">
         <aside class="sidebar">
           <div class="brand">
-            <div class="brand-mark">GP</div>
-            <div><strong>Grower Portal</strong><span>${snapshot.role === "admin" ? "Packhouse admin" : "Grower portal"}</span></div>
+            <img class="brand-logo" src="${h(rootUrl("assets/BRSM-Logo.png"))}" alt="BRSM" />
+            <div class="brand-copy"><strong>BRSM Grower Portal</strong><span>${snapshot.role === "admin" ? "Packhouse tools" : "Grower reports"}</span></div>
           </div>
+          <button class="sidebar-toggle" data-action="toggle-sidebar" aria-pressed="${collapsed ? "true" : "false"}" title="${collapsed ? "Expand sidebar" : "Minimise sidebar"}">
+            <span aria-hidden="true">${collapsed ? ">" : "<"}</span>
+          </button>
           <nav class="nav-section" aria-label="Primary">${navLinks}</nav>
           <div class="sidebar-note">
-            <strong>Demo boundary</strong>
-            <span>Browser storage only. Production needs backend auth, private files, and server-side access rules.</span>
+            <strong>Access model</strong>
+            <span>Grower reports stay separated from packhouse workflow tools.</span>
           </div>
         </aside>
         <main class="main-panel">
@@ -139,13 +160,13 @@
             </div>
             <div class="toolbar">
               ${toolbar}
-              <button class="ghost" data-action="exit-demo">Exit demo</button>
+              <button class="ghost" data-action="exit-session">Exit</button>
             </div>
           </header>
           <section class="context-strip">
-            ${pill(snapshot.role === "admin" ? "Admin tools" : "Grower view", "info")}
+            ${pill(snapshot.role === "admin" ? "Packhouse workspace" : "Grower workspace", "info")}
             ${pill(grower.displayName)}
-            ${pill("Demo data only", "warning")}
+            ${pill("2026 season")}
           </section>
           ${flash ? `<div class="result-box">${h(flash)}</div>` : ""}
           ${content}
@@ -158,7 +179,7 @@
     const requiredPathRole = pathRole();
     const role = service.getSnapshot().role;
     if ((requiredPathRole && role !== requiredPathRole) || !service.canAccessRoute(currentRoute)) {
-      flash = "Choose the matching demo path to continue.";
+      flash = "Choose the matching path to continue.";
       history.replaceState(null, "", entryPath());
       return renderEntry();
     }
@@ -171,27 +192,54 @@
         <section class="entry-hero">
           <div class="entry-copy">
             <div class="brand entry-brand">
-              <div class="brand-mark">GP</div>
-              <div><strong>Grower Portal</strong><span>V1.0.1 demo</span></div>
+              <img class="brand-lockup" src="${h(rootUrl("assets/BRSM-Logo-Lockup.png"))}" alt="BRSM" />
+              <div><strong>BRSM Grower Portal</strong><span>Guided presentation</span></div>
             </div>
-            <span class="notice-chip">Demo only - synthetic packhouse and grower data</span>
-            <h1>Choose a separated demo path.</h1>
-            <p>Grower mode opens the mobile-friendly report portal. Packhouse Admin mode opens the publishing workflow for assigning, reviewing, and publishing mock reports.</p>
+            <span class="notice-chip">Start with BRSM / Packhouse</span>
+            <h1>Publish a report, then view it as the grower.</h1>
+            <p>BRSM staff select approved report files, review what is ready for publication, and release the report to the grower portal.</p>
             ${flash ? `<div class="result-box">${h(flash)}</div>` : ""}
           </div>
+          <div class="entry-photo" aria-hidden="true"><img src="${h(rootUrl("assets/Cherries-Stock-Images.jpg"))}" alt="" /></div>
           <div class="entry-actions">
+            <button class="entry-card admin-entry" data-action="enter-admin">
+              <span>Enter as BRSM / Packhouse</span>
+              <strong>Review and publish reports</strong>
+              <small>Start here for the guided customer presentation flow.</small>
+            </button>
             <button class="entry-card grower-entry" data-action="enter-grower">
               <span>Enter as Grower</span>
-              <strong>View assigned reports</strong>
-              <small>Grower dashboard, document library, report detail, and alert request only.</small>
+              <strong>View published reports</strong>
+              <small>Sign in, open the report list, and view PDFs in the portal.</small>
             </button>
-            <button class="entry-card admin-entry" data-action="enter-admin">
-              <span>Enter as Packhouse Admin</span>
-              <strong>Publish demo reports</strong>
-              <small>Upload metadata, assign growers, manage feature visibility, and review audit activity.</small>
-            </button>
-            <button class="link-button" data-action="reset-demo">Reset demo data</button>
+            <button class="link-button" data-action="reset-session">Reset walkthrough</button>
           </div>
+        </section>
+      </main>
+    `;
+  }
+
+  function renderGrowerLogin() {
+    return `
+      <main class="entry-page login-page">
+        <section class="login-panel">
+          <img class="brand-lockup" src="${h(rootUrl("assets/BRSM-Logo-Lockup.png"))}" alt="BRSM" />
+          <span class="notice-chip">Grower access</span>
+          <h1>Grower sign in</h1>
+          <p>Use any username and password to continue into the guided portal.</p>
+          ${flash ? `<div class="result-box">${h(flash)}</div>` : ""}
+          <form id="loginForm" class="login-form">
+            <label>Username
+              <input name="username" autocomplete="username" required />
+            </label>
+            <label>Password
+              <input name="password" type="password" autocomplete="current-password" required />
+            </label>
+            <div class="action-row">
+              <button class="primary" type="submit">Continue</button>
+              <button class="secondary" type="button" data-action="back-entry">Back</button>
+            </div>
+          </form>
         </section>
       </main>
     `;
@@ -201,47 +249,55 @@
     return guarded("admin-dashboard", () => {
       const snapshot = service.getSnapshot();
       const reports = snapshot.reports;
+      const reviewReports = reports.filter((report) => report.status === "Review");
       return shell(`
         <section class="grid metrics-grid">
-          ${card("Published reports", reports.filter((report) => report.status === "Published").length, "Visible when feature flags allow")}
-          ${card("In review", reports.filter((report) => report.status === "Review").length, "Ready for publish")}
-          ${card("Draft reports", reports.filter((report) => report.status === "Draft").length, "Not grower visible")}
-          ${card("Growers", snapshot.growers.length, "Demo accounts")}
-          ${card("Feature flags on", service.featureKeys.filter((key) => service.featureEnabled(key)).length, "For this packhouse")}
-          ${card("Notifications", snapshot.notifications.length, "Simulated only")}
+          ${card("Receiving Reports", reportCount(reports, "Receiving Report", "Published"), "Published and read")}
+          ${card("Preliminary Sizer Reports", reportCount(reports, "Preliminary Sizer Report", "Published"), "New for grower review")}
+          ${card("Preliminary Packout Reports", reportCount(reports, "Preliminary Packout Report"), `${reportCount(reports, "Preliminary Packout Report", "Review")} awaiting publication`)}
         </section>
         <section class="two-column">
           <article class="card">
-            <div class="section-heading"><div><span class="eyebrow">Workflow</span><h2>Report queue</h2></div></div>
-            ${renderWorkflowQueue(reports.slice(0, 5))}
-            <button class="primary" data-action="open-upload">Create or upload mock report</button>
+            <div class="section-heading"><div><span class="eyebrow">Workflow</span><h2>Upload a new report</h2></div></div>
+            <p>Select an approved PDF, assign it to the grower, then submit or publish it.</p>
+            <button class="primary" data-action="open-upload">Open report workflow</button>
           </article>
           <article class="card">
-            <div class="section-heading"><div><span class="eyebrow">Activity</span><h2>Latest audit events</h2></div></div>
-            ${renderAuditList(snapshot.auditLog.slice(0, 5))}
+            <div class="section-heading"><div><span class="eyebrow">Review</span><h2>Reports requiring publication</h2></div></div>
+            ${renderReviewQueue(reviewReports)}
           </article>
+        </section>
+        <section class="card">
+          <div class="section-heading"><div><span class="eyebrow">Activity</span><h2>Latest report events</h2></div></div>
+          ${renderAuditList(snapshot.auditLog.slice(0, 6))}
         </section>
       `);
     });
   }
 
-  function renderWorkflowQueue(reports) {
-    if (!reports.length) return `<div class="empty-state">No reports for this packhouse yet.</div>`;
-    return `<div class="workflow-list">${reports.map((report) => `
-      <article class="workflow-card" data-report-id="${h(report.id)}" data-report-status="${h(report.status)}" data-report-title="${h(report.title)}">
-        <div>
-          <div class="document-title">${h(report.title)}</div>
-          <div class="document-meta">${h(report.type)} | ${h(report.season)} | ${h(report.reportPeriod || report.packDate)}</div>
-          <p>${h(report.summary)}</p>
-        </div>
-        <div class="document-actions">
-          ${pill(report.status, tone(report.status))}
-          ${report.status === "Draft" ? `<button class="secondary" data-action="send-review" data-id="${h(report.id)}">Send to review</button>` : ""}
-          ${report.status === "Review" ? `<button class="primary" data-action="publish-report" data-id="${h(report.id)}">Publish</button>` : ""}
-          <button class="secondary" data-action="open-report-detail" data-id="${h(report.id)}">Details</button>
-        </div>
-      </article>
-    `).join("")}</div>`;
+  function renderReviewQueue(reports) {
+    if (!reports.length) return `<div class="empty-state">No reports are waiting for publication.</div>`;
+    return `<div class="workflow-list">${reports.map((report) => {
+      const grower = window.DEMO_DATA.growers.find((item) => item.id === report.growerId);
+      return `
+        <article class="workflow-card" data-report-id="${h(report.id)}" data-report-status="${h(report.status)}">
+          <div>
+            <div class="document-title">${h(report.type)}</div>
+            <div class="document-meta">
+              <span>${h(grower ? grower.displayName : "Grower")}</span>
+              <span>${h(report.season)}</span>
+              <span>${h(report.fileName || "No file selected")}</span>
+            </div>
+            <p>${h(report.comment || report.summary)}</p>
+          </div>
+          <div class="document-actions">
+            ${pill(report.status, tone(report.status))}
+            <button class="secondary" data-action="open-report-detail" data-id="${h(report.id)}">Preview</button>
+            <button class="primary" data-action="publish-report" data-id="${h(report.id)}">Publish</button>
+          </div>
+        </article>
+      `;
+    }).join("")}</div>`;
   }
 
   function renderAdminUpload() {
@@ -250,63 +306,53 @@
       const growerOptions = snapshot.growers
         .map((grower) => `<option value="${h(grower.id)}" ${grower.id === snapshot.grower.id ? "selected" : ""}>${h(grower.displayName)}</option>`)
         .join("");
+      const reportTypeOptions = service.reportTypes
+        .map((type) => `<option>${h(type)}</option>`)
+        .join("");
+      const fileOptions = (window.DEMO_DATA.reportFiles || [])
+        .map((file) => `<option value="${h(file.id)}">${h(file.label)} - ${h(file.fileName)}</option>`)
+        .join("");
+      const reviewReports = snapshot.reports.filter((report) => report.status === "Review");
       return shell(`
         <section class="card">
-          <div class="section-heading"><div><span class="eyebrow">Mock upload</span><h2>Metadata capture</h2></div></div>
-          <div class="context-strip">
-            ${pill("1 Draft", "warning")}
-            ${pill("2 Review", "info")}
-            ${pill("3 Published", "success")}
-            ${pill(service.featureEnabled("mcp_ingestion") ? "MCP draft suggestions on" : "MCP ingestion off")}
-          </div>
+          <div class="section-heading"><div><span class="eyebrow">Report workflow</span><h2>Select, review, publish</h2></div></div>
           <form id="uploadForm" class="form-grid">
             <label>Report type
-              <select name="type" required>
-                <option>Final Packout</option>
-                <option>Preliminary Packout</option>
-                <option>Defect Load</option>
-                <option>Bin Receipt</option>
-                <option>YTD Summary</option>
-              </select>
+              <select name="type" required>${reportTypeOptions}</select>
             </label>
             <label>Grower
               <select name="growerId" required>${growerOptions}</select>
             </label>
             <label>Season
-              <input name="season" value="2026 Demo Season" required />
-            </label>
-            <label>Report period
-              <input name="reportPeriod" value="Pack Day 09" required />
-            </label>
-            <label>Pack date
-              <input name="packDate" type="date" value="2026-06-19" required />
+              <select name="season" required>
+                <option>2026</option>
+                <option>2027</option>
+                <option>2028</option>
+                <option>2029</option>
+              </select>
             </label>
             <label>Notification
               <select name="notificationMode">
-                <option>Email immediately</option>
-                <option>Email and SMS</option>
-                <option>Daily digest</option>
+                <option>Email now</option>
+                <option>Email and SMS now</option>
                 <option>No notification</option>
               </select>
             </label>
-            <label class="full-width">Report title
-              <input name="title" value="Final Packout Report - New Demo Upload" required />
+            <label class="full-width">Report file
+              <select name="reportFileId" required>${fileOptions}</select>
             </label>
-            <label class="full-width">File placeholder
-              <input name="placeholderFile" value="mock-report-placeholder.pdf" required />
-            </label>
-            <label class="full-width">Summary
-              <textarea name="summary" required>Browser-only mock report metadata. No real grower data or private documents are included.</textarea>
+            <label class="full-width">Comment or staff note
+              <textarea name="comment" required>Ready for publication after BRSM review.</textarea>
             </label>
             <div class="full-width action-row">
-              <button class="secondary" type="button" data-action="save-draft">Save draft</button>
-              <button class="primary" type="submit">Submit for review</button>
+              <button class="secondary" type="submit">Submit for Review</button>
+              <button class="primary" type="button" data-action="publish-upload">Publish</button>
             </div>
           </form>
         </section>
         <section class="card">
-          <div class="section-heading"><div><span class="eyebrow">Queue</span><h2>Draft to review to published</h2></div></div>
-          ${renderWorkflowQueue(snapshot.reports)}
+          <div class="section-heading"><div><span class="eyebrow">Review queue</span><h2>Reports requiring publication</h2></div></div>
+          ${renderReviewQueue(reviewReports)}
         </section>
       `);
     });
@@ -320,15 +366,14 @@
           <td>${h(grower.displayName)}</td>
           <td>${h(grower.contact)}</td>
           <td>${pill(grower.onboardingStatus, grower.onboardingStatus === "Active" ? "success" : "warning")}</td>
-          <td>${h(grower.alertPreference)}</td>
         </tr>
       `).join("");
       return shell(`
         <section class="card">
-          <div class="section-heading"><div><span class="eyebrow">Onboarding</span><h2>Grower list</h2></div></div>
+          <div class="section-heading"><div><span class="eyebrow">Growers</span><h2>Approved list</h2></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Code</th><th>Grower</th><th>Contact</th><th>Status</th><th>Alerts</th></tr></thead>
+              <thead><tr><th>Code</th><th>Grower</th><th>Contact</th><th>Status</th></tr></thead>
               <tbody>${rows}</tbody>
             </table>
           </div>
@@ -337,25 +382,8 @@
     });
   }
 
-  function renderFeatureFlags() {
-    return guarded("admin-feature-flags", () => shell(`
-      <section class="card">
-        <div class="section-heading"><div><span class="eyebrow">Feature visibility</span><h2>Module flags</h2></div></div>
-        <p>These controls affect demo visibility only. Production must enforce equivalent rules server-side.</p>
-        <div class="flag-grid">
-          ${service.featureKeys.map((key) => `
-            <label class="flag-card">
-              <input type="checkbox" data-feature="${h(key)}" ${service.featureEnabled(key) ? "checked" : ""} />
-              <span>${h(featureLabels[key])}</span>
-            </label>
-          `).join("")}
-        </div>
-      </section>
-    `));
-  }
-
   function renderAuditList(items) {
-    if (!items.length) return `<div class="empty-state">No audit events yet.</div>`;
+    if (!items.length) return `<div class="empty-state">No activity yet.</div>`;
     return `<ul class="activity-list">${items.map((item) => `<li><strong>${h(item.at)}</strong> - ${h(item.actor)}: ${h(item.action)}</li>`).join("")}</ul>`;
   }
 
@@ -365,11 +393,11 @@
       return shell(`
         <section class="two-column">
           <article class="card">
-            <div class="section-heading"><div><span class="eyebrow">Audit</span><h2>Activity log</h2></div></div>
+            <div class="section-heading"><div><span class="eyebrow">Activity</span><h2>Report events</h2></div></div>
             ${renderAuditList(snapshot.auditLog)}
           </article>
           <article class="card">
-            <div class="section-heading"><div><span class="eyebrow">Notifications</span><h2>Email/SMS simulation</h2></div></div>
+            <div class="section-heading"><div><span class="eyebrow">Notifications</span><h2>Availability notices</h2></div></div>
             ${renderNotifications(snapshot.notifications)}
           </article>
         </section>
@@ -378,7 +406,7 @@
   }
 
   function renderNotifications(items) {
-    if (!items.length) return `<div class="empty-state">No simulated notifications yet.</div>`;
+    if (!items.length) return `<div class="empty-state">No notices have been queued.</div>`;
     return `<div class="document-list">${items.map((item) => `
       <article class="document-card">
         <div>
@@ -401,34 +429,25 @@
         <section class="grower-hero card">
           <div>
             <span class="eyebrow">Welcome back, ${h(snapshot.grower.displayName)}</span>
-            <h2>${h(metrics.season)}</h2>
-            <p>Freshly published packhouse reports and current-season activity are collected here for this demo grower only.</p>
+            <h2>${h(metrics.seasonYear)} season</h2>
+            <p>Your BRSM report library is updated as packhouse staff publish receiving, sizing, and packout files.</p>
             <div class="hero-stats">
-              ${pill(`${metrics.marketablePercent}% marketable`, "success")}
               ${pill(`Updated ${metrics.lastUpdated}`)}
+              ${pill(`${unread} new`, unread ? "warning" : "success")}
             </div>
           </div>
           <article class="new-report-card">
             <span>New reports</span>
             <strong>${h(unread)}</strong>
-            <small>${latest ? h(latest.title) : "No new report yet"}</small>
+            <small>${latest ? h(latest.type) : "All reports are read"}</small>
             <button class="primary" data-action="open-documents">Open my reports</button>
           </article>
         </section>
         <section class="grid metrics-grid grower-metrics">
-          ${card("Receipted bins", metrics.receiptedBins, metrics.season, service.featureEnabled("bin_receipts"))}
-          ${card("Pack days", metrics.packDays, "Completed pack days", service.featureEnabled("pack_days_dashboard"))}
-          ${card("Defect loads", metrics.defectLoads, "Requires attention", service.featureEnabled("defect_loads"))}
-          ${card("Preliminary packout", metrics.preliminaryPackouts, "Published", service.featureEnabled("preliminary_packout"))}
-          ${card("Final packout", metrics.finalPackouts, "Published", service.featureEnabled("final_packout"))}
-          ${card("YTD reports", metrics.ytdReports || 0, "Available exports", service.featureEnabled("ytd_reports"))}
-        </section>
-        <section class="card alert-card">
-          <div class="section-heading"><div><span class="eyebrow">Alerts</span><h2>Notification preferences</h2></div></div>
-          <p>${h(snapshot.grower.alertPreference)}</p>
-          <label class="check-row"><input type="checkbox" checked disabled /> Email report available notice</label>
-          <label class="check-row"><input type="checkbox" ${service.featureEnabled("sms_alerts") ? "checked" : ""} disabled /> SMS available when enabled by packhouse</label>
-          <button class="secondary" data-action="request-alerts">Simulate alert request</button>
+          ${card("Bins received", metrics.receivedBins, `${metrics.receivedLbs} lbs received`)}
+          ${card("Receiving Reports", reportCount(reports, "Receiving Report"), "Published")}
+          ${card("Preliminary Sizer Reports", reportCount(reports, "Preliminary Sizer Report"), "Published")}
+          ${card("Preliminary Packout Reports", reportCount(reports, "Preliminary Packout Report"), "Published")}
         </section>
         <section class="card">
           <div class="section-heading"><div><span class="eyebrow">Recently published</span><h2>Reports</h2></div></div>
@@ -440,7 +459,7 @@
 
   function renderReportList(reports) {
     if (!service.featureEnabled("documents")) {
-      return `<div class="empty-state">Documents are disabled for this demo packhouse.</div>`;
+      return `<div class="empty-state">Reports are not available for this packhouse.</div>`;
     }
     if (!reports.length) return `<div class="empty-state">No reports match this view.</div>`;
     return `<div class="document-list">${reports.map((report) => `
@@ -453,7 +472,7 @@
           <div class="document-title">${h(report.title)}</div>
           <div class="document-meta">
             <span>${h(report.season)}</span>
-            <span>Published ${h(report.publishedAt || "Not published")}</span>
+            <span>Published ${h(report.publishedAt || "Pending")}</span>
             <span>v${h(report.version)}</span>
           </div>
           <p>${h(report.summary)}</p>
@@ -461,10 +480,32 @@
         <div class="document-actions">
           ${pill(report.status, tone(report.status))}
           <button class="primary" data-action="open-report-detail" data-id="${h(report.id)}">View</button>
-          <button class="secondary" data-action="download-report" data-id="${h(report.id)}">Download</button>
+          ${report.fileName ? `<a class="secondary" data-action="download-report" data-id="${h(report.id)}" href="${h(reportFileUrl(report))}" download>Download</a>` : ""}
         </div>
       </article>
     `).join("")}</div>`;
+  }
+
+  function renderPdfViewer(report) {
+    const pdfUrl = reportFileUrl(report);
+    if (!pdfUrl) {
+      return `
+        <div class="report-viewer empty-state">
+          <strong>Report file unavailable</strong>
+          <p>Select a repo-served PDF before publishing this report.</p>
+        </div>
+      `;
+    }
+    return `
+      <div class="report-viewer">
+        <div class="section-heading"><div><span class="eyebrow">PDF preview</span><h2>${h(report.fileLabel || report.type)}</h2></div></div>
+        <iframe title="${h(report.title)} PDF preview" src="${h(pdfUrl)}"></iframe>
+        <div class="action-row">
+          <a class="secondary pdf-download" href="${h(pdfUrl)}" target="_blank" rel="noopener">Open PDF</a>
+          <a class="secondary pdf-download" href="${h(pdfUrl)}" download>Download PDF</a>
+        </div>
+      </div>
+    `;
   }
 
   function renderGrowerDocuments() {
@@ -505,42 +546,24 @@
             ${pill(report.status, tone(report.status))}
           </div>
           <div class="detail-grid">
-            <div><span>Grower</span><strong>${h(grower ? grower.displayName : "Demo grower")}</strong></div>
+            <div><span>Grower</span><strong>${h(grower ? grower.displayName : "Grower")}</strong></div>
             <div><span>Season</span><strong>${h(report.season)}</strong></div>
-            <div><span>Period</span><strong>${h(report.reportPeriod || report.packDate)}</strong></div>
-            <div><span>File</span><strong>${h(report.placeholderFile)}</strong></div>
+            <div><span>Report type</span><strong>${h(report.type)}</strong></div>
+            <div><span>File</span><strong>${h(report.fileName || "None selected")}</strong></div>
           </div>
           <div class="report-preview">
-            <strong>Report summary</strong>
-            <p>${h(report.summary)}</p>
+            <strong>Staff note</strong>
+            <p>${h(report.comment || report.summary)}</p>
           </div>
+          ${renderPdfViewer(report)}
           <div class="action-row">
-            ${isAdmin && report.status === "Draft" ? `<button class="secondary" data-action="send-review" data-id="${h(report.id)}">Send to review</button>` : ""}
             ${isAdmin && report.status === "Review" ? `<button class="primary" data-action="publish-report" data-id="${h(report.id)}">Publish</button>` : ""}
             ${!isAdmin ? `<button class="primary" data-action="view-report" data-id="${h(report.id)}">Record view</button>` : ""}
-            ${!isAdmin ? `<button class="secondary" data-action="download-report" data-id="${h(report.id)}">Download</button>` : ""}
             <button class="secondary" data-action="${isAdmin ? "open-upload" : "open-documents"}">Back</button>
           </div>
         </section>
       `);
     });
-  }
-
-  function renderSystemHandover() {
-    if (!service.getSnapshot().role) {
-      flash = "Choose a demo path to continue.";
-      history.replaceState(null, "", entryPath());
-      return renderEntry();
-    }
-    return shell(`
-      <section class="card">
-        <div class="section-heading"><div><span class="eyebrow">Version map</span><h2>V1 demo status</h2></div></div>
-        <p>V0 remains archived as a static concept preview. V1 is the active MVP portal at <code>output_repo/grower-portal-v1/</code>.</p>
-        <div class="code-block">npm test\nnpm run build\nnpm run dev</div>
-        <p>Mocked parts: authentication, private storage, file preview/download, email/SMS sending, backend audit persistence, and MCP ingestion.</p>
-        <button class="secondary" data-action="reset-demo">Reset demo state</button>
-      </section>
-    `);
   }
 
   function formValues(form) {
@@ -558,9 +581,16 @@
     event.preventDefault();
     const report = createFromForm("Review");
     if (report) {
-      flash = `${report.title} submitted for review. Publish it from the queue to make it visible to the grower.`;
+      flash = `${report.type} submitted for review. Publish it from the queue to release it to the grower.`;
       render();
     }
+  }
+
+  function handleGrowerLogin(event) {
+    event.preventDefault();
+    service.setRole("grower");
+    flash = "Signed in.";
+    navigate("grower-dashboard");
   }
 
   function handleClick(event) {
@@ -571,32 +601,33 @@
 
     if (action === "enter-grower") {
       flash = "";
-      service.setRole("grower");
-      navigate("grower-dashboard");
+      navigate("login");
     }
     if (action === "enter-admin") {
       flash = "";
       service.setRole("admin");
       navigate("admin-dashboard");
     }
-    if (action === "exit-demo") {
+    if (action === "back-entry") navigate("entry");
+    if (action === "toggle-sidebar") setLocal(SIDEBAR_KEY, sidebarCollapsed() ? "false" : "true");
+    if (action === "exit-session") {
       service.clearSession();
-      flash = "Demo session cleared.";
+      flash = "Signed out.";
       navigate("entry");
     }
     if (action === "open-upload") navigate("admin-upload");
     if (action === "open-documents") navigate("grower-documents");
-    if (action === "save-draft") {
-      const report = createFromForm("Draft");
-      if (report) flash = `${report.title} saved as a draft.`;
+    if (action === "publish-upload") {
+      const report = createFromForm("Published");
+      if (report) flash = `${report.type} published and visible to the grower.`;
     }
     if (action === "send-review") {
       const report = service.sendToReview(id);
-      if (report) flash = `${report.title} moved to review.`;
+      if (report) flash = `${report.type} moved to review.`;
     }
     if (action === "publish-report") {
       const report = service.publishReport(id);
-      if (report) flash = `${report.title} published and now visible to its grower when feature flags allow.`;
+      if (report) flash = `${report.type} published and visible to the grower.`;
     }
     if (action === "open-report-detail") {
       service.setActiveReport(id);
@@ -604,37 +635,27 @@
     }
     if (action === "view-report") {
       const report = service.recordView(id);
-      if (report) flash = `View recorded for ${report.title}.`;
+      if (report) flash = `View recorded for ${report.type}.`;
     }
     if (action === "download-report") {
       const report = service.recordDownload(id);
-      if (report) flash = `Download simulated for ${report.title}. Production would use an authenticated file request.`;
+      if (report) flash = `Download recorded for ${report.type}.`;
     }
-    if (action === "request-alerts") {
-      const notice = service.requestAlert();
-      flash = `Alert request simulated by ${notice.channel}. No report details were sent.`;
-    }
-    if (action === "reset-demo") {
+    if (action === "reset-session") {
       service.resetDemo();
-      flash = "Demo state reset.";
+      flash = "Presentation state reset.";
       navigate("entry");
     }
     render();
   }
 
   function bind() {
-    const orgSelect = document.getElementById("orgSelect");
-    if (orgSelect) orgSelect.addEventListener("change", (event) => { service.setOrganisation(event.target.value); render(); });
     const uploadForm = document.getElementById("uploadForm");
     if (uploadForm) uploadForm.addEventListener("submit", handleUpload);
+    const loginForm = document.getElementById("loginForm");
+    if (loginForm) loginForm.addEventListener("submit", handleGrowerLogin);
     const typeFilter = document.getElementById("typeFilter");
     if (typeFilter) typeFilter.addEventListener("change", (event) => { sessionStorage.setItem("gp_v1_type_filter", event.target.value); render(); });
-    document.querySelectorAll("[data-feature]").forEach((input) => {
-      input.addEventListener("change", (event) => {
-        service.setFeature(event.target.dataset.feature, event.target.checked);
-        render();
-      });
-    });
     app.onclick = handleClick;
   }
 
@@ -642,16 +663,14 @@
     const current = route();
     const views = {
       entry: renderEntry,
-      login: renderEntry,
+      login: renderGrowerLogin,
       "admin-dashboard": renderAdminDashboard,
       "admin-upload": renderAdminUpload,
       "admin-growers": renderAdminGrowers,
-      "admin-feature-flags": renderFeatureFlags,
       "admin-audit": renderAdminAudit,
       "grower-dashboard": renderGrowerDashboard,
       "grower-documents": renderGrowerDocuments,
-      "report-detail": renderReportDetail,
-      "system-handover": renderSystemHandover
+      "report-detail": renderReportDetail
     };
     app.innerHTML = (views[current] || renderEntry)();
     bind();
